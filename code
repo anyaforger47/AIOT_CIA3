@@ -1,0 +1,84 @@
+#include <ESP8266WiFi.h>
+#include <ThingSpeak.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+#define TRIG D5
+#define ECHO D6
+const char* ssid = "Aditya";
+const char* password = "Aditya12345";
+WiFiClient client;
+unsigned long myChannelNumber = 3277462;
+const char* myWriteAPIKey = "PRR22WY9YBB97OEI";
+float binHeight = 20.0; // Height in cm
+void setup() {
+Serial.begin(9600);
+ pinMode(TRIG, OUTPUT);
+ pinMode(ECHO, INPUT);
+// IMPORTANT: Fix for OLED with WiFi
+ Wire.begin(D2, D1); // SDA = D2, SCL = D1
+ if(!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+Serial.println("OLED not found");
+ while(true);
+ }
+display.clearDisplay();
+ display.setTextSize(1);
+ display.setTextColor(WHITE);
+ display.display();
+// WiFi Connection
+ display.setCursor(0,0);
+ display.println("Connecting WiFi...");
+ display.display();
+WiFi.begin(ssid, password);
+while (WiFi.status() != WL_CONNECTED) {
+ delay(500);
+ Serial.print(".");
+ }
+display.clearDisplay();
+ display.setCursor(0,0);
+ display.println("WiFi Connected!");
+ display.display();
+ delay(2000);
+ThingSpeak.begin(client);
+}
+void loop() {
+ // Trigger ultrasonic
+ digitalWrite(TRIG, LOW);
+ delayMicroseconds(2);
+ digitalWrite(TRIG, HIGH);
+ delayMicroseconds(10);
+ digitalWrite(TRIG, LOW);
+// Read echo (timeout added for safety)
+ long duration = pulseIn(ECHO, HIGH, 30000);
+float distance = duration * 0.034 / 2;
+ float fill = ((binHeight - distance) / binHeight) * 100;
+ if (fill < 0) fill = 0;
+ if (fill > 100) fill = 100;
+ // OLED Display
+ display.clearDisplay();
+ display.setTextSize(1);
+ display.setCursor(0,0);
+ display.println("Smart Waste Monitor");
+ display.setTextSize(2);
+display.setCursor(0,20);
+ display.print(fill);
+ display.println("%");
+ display.setTextSize(1);
+ display.setCursor(0,50);
+ if (fill > 90)
+ display.println("Status: FULL!");
+ else if (fill > 60)
+ display.println("Status: Almost Full");
+ else
+ display.println("Status: Normal");
+display.display();
+Serial.print("Fill Percentage: ");
+ Serial.println(fill);
+ // Send to ThingSpeak
+ ThingSpeak.setField(1, fill);
+ ThingSpeak.writeFields(myChannelNumber, myWriteAPIKey);
+ delay(15000); // Required delay for ThingSpeak
+}
